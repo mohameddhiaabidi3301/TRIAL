@@ -443,7 +443,7 @@
             <div class="message" id="message"></div>
         </div>
         
-        <p class="hint">The password is "Beneath veiled wings lies the key"</p>
+        <p class="hint">Ask me for the passcode.</p>
     </div>
     
     <div class="footer">
@@ -479,12 +479,6 @@
         const confirmBtn = document.getElementById('confirm');
         const message = document.getElementById('message');
         
-        // Correct password (change this to your desired password)
-        const correctPassword = "Cicada3301";
-        
-        // CV file (replace with your actual CV file)
-        const cvFile = "cv.pdf";
-        
         confirmBtn.addEventListener('click', validatePassword);
         passwordInput.addEventListener('keypress', function(e) {
             if (e.key === 'Enter') {
@@ -492,20 +486,67 @@
             }
         });
         
-        function validatePassword() {
+        async function validatePassword() {
             const enteredPassword = passwordInput.value;
             
-            if (enteredPassword === correctPassword) {
+            try {
+                if (!enteredPassword) {
+                    throw new Error('Empty passphrase');
+                }
+                
+                const response = await fetch('cv.enc');
+                if (!response.ok) {
+                    throw new Error('Encrypted CV not available');
+                }
+                
+                const data = new Uint8Array(await response.arrayBuffer());
+                if (data.byteLength < 44) {
+                    throw new Error('Invalid encrypted file');
+                }
+                
+                const salt = data.slice(0, 16);
+                const iv = data.slice(16, 28);
+                const ciphertextWithTag = data.slice(28);
+                
+                const keyMaterial = await crypto.subtle.importKey(
+                    'raw',
+                    new TextEncoder().encode(enteredPassword),
+                    'PBKDF2',
+                    false,
+                    ['deriveKey']
+                );
+                const key = await crypto.subtle.deriveKey(
+                    {
+                        name: 'PBKDF2',
+                        salt: salt,
+                        iterations: 600000,
+                        hash: 'SHA-256'
+                    },
+                    keyMaterial,
+                    { name: 'AES-GCM', length: 256 },
+                    false,
+                    ['decrypt']
+                );
+                
+                const decrypted = await crypto.subtle.decrypt(
+                    { name: 'AES-GCM', iv: iv },
+                    key,
+                    ciphertextWithTag
+                );
+                
                 message.textContent = "ACCESS GRANTED. DOWNLOADING FILE...";
                 message.style.color = "#00ff00";
                 
-                // Create a temporary link to download the CV
+                // Create a temporary link to download the decrypted CV
+                const blob = new Blob([decrypted], { type: 'application/pdf' });
+                const url = URL.createObjectURL(blob);
                 const link = document.createElement('a');
-                link.href = cvFile;
+                link.href = url;
                 link.download = 'professional_cv.pdf';
                 document.body.appendChild(link);
                 link.click();
                 document.body.removeChild(link);
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
                 
                 // Reset the form
                 passwordInput.value = "";
@@ -514,7 +555,7 @@
                 setTimeout(() => {
                     message.textContent = "";
                 }, 3000);
-            } else {
+            } catch (err) {
                 message.textContent = "ACCESS DENIED. YOU ARE NOT ELIGIBLE TO ACCESS.";
                 message.style.color = "#ff4444";
                 
