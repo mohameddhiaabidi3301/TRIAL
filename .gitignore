@@ -10,3 +10,9 @@
 Thumbs.db
 .vscode/
 .idea/
+
+# Plain CV & local encryption script
+encrypt-cv.js
+cv.pdf
+*CV*.pdf
+*cv*.pdf
